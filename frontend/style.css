@@ -103,6 +103,13 @@ body.dashboard .panel::before {
 .core { display: flex; align-items: center; gap: 10px; letter-spacing: 2px; }
 .core-name { color: var(--green); font-weight: 700; font-size: 15px; }
 #core-state { color: var(--green); font-size: 12px; }
+#core-state.thinking {
+    animation: thinking-pulse 0.8s ease-in-out infinite;
+}
+@keyframes thinking-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
 .core-ver { color: var(--dim); font-size: 11px; }
 .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: blink 1.6s ease-in-out infinite; }
 @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
