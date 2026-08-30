@@ -20,9 +20,10 @@ def _get_model():
     if _model is None:
         from faster_whisper import WhisperModel
         print(f"[E.V.] Loading Whisper model: {_cfg['model']} (downloads on first run)...", flush=True)
+        # Auto-detect GPU; falls back to CPU if unavailable (e.g., on systems without CUDA)
         _model = WhisperModel(
             _cfg["model"],
-            device="cpu",
+            device="auto",
             compute_type="int8",
             download_root=_cfg["dir"],
         )

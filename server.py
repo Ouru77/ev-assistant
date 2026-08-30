@@ -106,7 +106,14 @@ if ANTHROPIC_API_KEY and "YAPISTIR" not in ANTHROPIC_API_KEY:
         print(f"[E.V.] Anthropic client init failed: {e}", flush=True)
 
 # Longer timeout — a local Ollama model on CPU can be slow to respond.
-http = httpx.AsyncClient(timeout=180)
+# Connection pooling: reuse TCP connections for faster requests.
+http = httpx.AsyncClient(
+    timeout=180,
+    limits=httpx.Limits(
+        max_connections=10,
+        max_keepalive_connections=5,
+    ),
+)
 
 
 async def llm_chat(system: str, messages: list, max_tokens: int = 400) -> str:
