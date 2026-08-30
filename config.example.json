@@ -26,7 +26,7 @@
   "conversation_mode": true,
 
   "_memory": "history_turns: how many recent messages stay in context (raise for long chats / RP). num_ctx: Ollama context window in tokens. Larger needs more VRAM; if VRAM is free you can raise it to 8192, and E.V. auto-falls-back to a smaller window when the GPU is busy (e.g. a game is running).",
-  "history_turns": 30,
+  "history_turns": 50,
   "num_ctx": 4096,
 
   "browser_url": "https://www.google.com",

@@ -508,7 +508,11 @@ function setOrbState(state) {
     orbState = state;
     const cs = document.getElementById('core-state');
     const lbl = STATUS_LABEL[appLang] || STATUS_LABEL.tr;
-    if (cs) cs.textContent = lbl[state] || 'ONLINE';
+    if (cs) {
+        cs.textContent = lbl[state] || 'ONLINE';
+        // Visual feedback: pulse the state label while thinking
+        cs.classList.toggle('thinking', state === 'thinking');
+    }
     const mic = document.getElementById('mic-btn');
     if (mic) mic.classList.toggle('on', state === 'listening');
 }

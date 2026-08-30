@@ -106,7 +106,14 @@ if ANTHROPIC_API_KEY and "YAPISTIR" not in ANTHROPIC_API_KEY:
         print(f"[E.V.] Anthropic client init failed: {e}", flush=True)
 
 # Longer timeout — a local Ollama model on CPU can be slow to respond.
-http = httpx.AsyncClient(timeout=180)
+# Connection pooling: reuse TCP connections for faster requests.
+http = httpx.AsyncClient(
+    timeout=180,
+    limits=httpx.Limits(
+        max_connections=10,
+        max_keepalive_connections=5,
+    ),
+)
 
 
 async def llm_chat(system: str, messages: list, max_tokens: int = 400) -> str:
@@ -200,6 +207,52 @@ def S(key, **kw):
     """Shorthand for a localized short string with USER_ADDRESS as default name."""
     kw.setdefault("name", USER_ADDRESS)
     return strings.s(key, LANGUAGE, **kw)
+
+
+def split_sentences(text: str) -> list:
+    """Split text into sentences, respecting common abbreviations.
+    
+    Handles: Dr., Mr., Ms., e.g., i.e., U.S., U.K., etc.
+    Returns list of sentence strings.
+    """
+    # Protect common abbreviations from being treated as sentence ends
+    text = text.replace("e.g.", "e_g_")
+    text = text.replace("i.e.", "i_e_")
+    text = text.replace("etc.", "etc_")
+    text = text.replace("Dr.", "Dr_")
+    text = text.replace("Mr.", "Mr_")
+    text = text.replace("Ms.", "Ms_")
+    text = text.replace("Mrs.", "Mrs_")
+    text = text.replace("Prof.", "Prof_")
+    text = text.replace("U.S.", "U_S_")
+    text = text.replace("U.K.", "U_K_")
+    text = text.replace("Ph.D.", "Ph_D_")
+    text = text.replace("vs.", "vs_")
+    
+    # Split on sentence endings (., !, ?, …)
+    sentences = re.split(r'(?<=[.!?…])\s+', text)
+    
+    # Restore abbreviations and clean up
+    result = []
+    for s in sentences:
+        s = (s
+            .replace("e_g_", "e.g.")
+            .replace("i_e_", "i.e.")
+            .replace("etc_", "etc.")
+            .replace("Dr_", "Dr.")
+            .replace("Mr_", "Mr.")
+            .replace("Ms_", "Ms.")
+            .replace("Mrs_", "Mrs.")
+            .replace("Prof_", "Prof.")
+            .replace("U_S_", "U.S.")
+            .replace("U_K_", "U.K.")
+            .replace("Ph_D_", "Ph.D.")
+            .replace("vs_", "vs.")
+        ).strip()
+        if s:
+            result.append(s)
+    
+    return result if result else [text.strip()] if text.strip() else []
 
 if STT_PROVIDER == "whisper":
     whisper_stt.configure(WHISPER_MODEL, WHISPER_DIR or None, LANGUAGE)
@@ -465,9 +518,21 @@ async def _warm_ollama():
             "messages": [{"role": "user", "content": "merhaba"}],
             "options": {"num_predict": 1, "num_ctx": NUM_CTX},  # match real requests → no reload
         }, timeout=180)
-        print("[E.V.] Model warmed (VRAM).", flush=True)
+        print("[E.V.] Ollama model warmed (VRAM).", flush=True)
     except Exception as e:
-        print(f"[E.V.] Warm-up error: {e}", flush=True)
+        print(f"[E.V.] Ollama warm-up error: {e}", flush=True)
+
+
+async def _warm_whisper():
+    """Pre-load Whisper model into memory/GPU so first transcription is instant."""
+    if STT_PROVIDER != "whisper":
+        return
+    try:
+        # Dummy transcription to force model load
+        await asyncio.to_thread(whisper_stt.transcribe, b"")
+        print("[E.V.] Whisper model warmed.", flush=True)
+    except Exception as e:
+        print(f"[E.V.] Whisper warm-up error: {e}", flush=True)
 
 
 async def _fullscreen_watch():
@@ -493,7 +558,12 @@ async def _fullscreen_watch():
 
 @app.on_event("startup")
 async def _on_startup():
-    asyncio.create_task(_warm_ollama())
+    # Warm up models in parallel for faster first interaction
+    asyncio.create_task(asyncio.gather(
+        _warm_ollama(),
+        _warm_whisper(),
+        return_exceptions=True
+    ))
     asyncio.create_task(_fullscreen_watch())
 
 
@@ -662,7 +732,7 @@ async def process_message(session_id: str, user_text: str, ws: WebSocket):
                     await speak_chunk(buf[:buf.find("[ACTION")], ws)
                     buf, stop_speaking = "", True
                     continue
-                segs = re.split(r'(?<=[.!?…])\s+', buf)  # flush completed sentences
+                segs = split_sentences(buf)  # smart sentence splitting (handles abbreviations)
                 if len(segs) > 1:
                     for seg in segs[:-1]:
                         await speak_chunk(seg, ws)
